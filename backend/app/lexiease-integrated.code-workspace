@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"path": "../.."
+		},
+		{
+			"path": "../../../venv"
+		}
+	],
+	"settings": {
+		"liveServer.settings.multiRootWorkspaceName": "lexiease-integrated"
+	}
+}
