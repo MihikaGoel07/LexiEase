@@ -9,13 +9,10 @@ from app.services.simplification_service import simplify_text
 app = FastAPI(title="LexiEase API")
 
 
-# Allow the local Vite frontend to call the backend.
+# Allow both local Vite and deployed frontend domains to call the backend.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -24,6 +21,11 @@ app.add_middleware(
 
 class TextRequest(BaseModel):
     text: str = Field(..., min_length=1)
+
+
+@app.get("/")
+def root():
+    return {"message": "LexiEase API is running"}
 
 
 @app.get("/health")

@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 
 interface Readability {
@@ -40,6 +39,10 @@ function getReadability(
   return topLevel ?? analysis?.readability ?? {};
 }
 
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+).replace(/\/+$/, '');
+
 export default function Simplifier() {
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
@@ -57,7 +60,7 @@ export default function Simplifier() {
     setResult(null);
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/process', {
+      const response = await fetch(`${API_BASE_URL}/api/process`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

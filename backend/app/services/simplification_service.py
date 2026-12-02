@@ -1,21 +1,11 @@
+import os
 import re
-import torch
 from difflib import SequenceMatcher
-from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+import httpx
 
 MODEL_NAME = "google/flan-t5-base"
-
-try:
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    model = AutoModelForSeq2SeqLM.from_pretrained(MODEL_NAME)
-    model.eval()
-    MODEL_LOADED = True
-    print("LexiEase model loaded successfully.")
-except Exception as exc:
-    print(f"Model loading failed: {exc}")
-    tokenizer = None
-    model = None
-    MODEL_LOADED = False
+HF_API_URL = f"https://router.huggingface.co/hf-inference/models/{MODEL_NAME}"
+HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
 
 
 def rule_based_simplify(text: str) -> str:
@@ -162,8 +152,8 @@ def simplify_text(text: str) -> dict:
             "method": "empty_input",
         }
 
-    # Try the AI model first.
-    if MODEL_LOADED:
+    # Try the Hugging Face Inference API first if HF_TOKEN is configured.
+    if HF_TOKEN:
         try:
             prompt = (
                 "Simplify this text into clear, easy-to-understand English "
@@ -171,32 +161,35 @@ def simplify_text(text: str) -> dict:
                 f"{text}"
             )
 
-            inputs = tokenizer(
-                prompt,
-                return_tensors="pt",
-                truncation=True,
-                max_length=512,
+            headers = {"Authorization": f"Bearer {HF_TOKEN}"}
+            payload = {
+                "inputs": prompt,
+                "parameters": {
+                    "max_new_tokens": 256,
+                    "repetition_penalty": 1.3,
+                },
+                "options": {"wait_for_model": True},
+            }
+
+            response = httpx.post(
+                HF_API_URL,
+                headers=headers,
+                json=payload,
+                timeout=30.0,
             )
+            response.raise_for_status()
+            data = response.json()
 
-            with torch.no_grad():
-                outputs = model.generate(
-                    **inputs,
-                    max_new_tokens=256,
-                    num_beams=4,
-                    no_repeat_ngram_size=3,
-                    repetition_penalty=1.3,
-                    early_stopping=True,
-                )
-
-            generated = tokenizer.decode(
-                outputs[0],
-                skip_special_tokens=True,
-            ).strip()
+            generated = ""
+            if isinstance(data, list) and data:
+                generated = data[0].get("generated_text", "")
+            elif isinstance(data, dict):
+                generated = data.get("generated_text", "")
 
             generated = re.sub(
                 r"^(simplified text|simple version)\s*:\s*",
                 "",
-                generated,
+                generated.strip(),
                 flags=re.IGNORECASE,
             ).strip().strip('"')
 
@@ -206,14 +199,14 @@ def simplify_text(text: str) -> dict:
                 if generated
                 else 1.0
             )
-            print(f"FLAN-T5 output (similarity={similarity:.2f}): {generated}")
+            print(f"FLAN-T5 API output (similarity={similarity:.2f}): {generated}")
 
             if generated and similarity < 0.88:
                 return {
                     "simplified_text": generated,
                     "fallback_used": False,
                     "unchanged_output": False,
-                    "method": "flan-t5",
+                    "method": "flan-t5-api",
                 }
 
             print(
@@ -224,7 +217,7 @@ def simplify_text(text: str) -> dict:
         except Exception as exc:
             print(f"AI simplification failed: {exc}")
 
-    # Use the rule-based fallback if the model fails or copies the input.
+    # Use the rule-based fallback if the API fails, lacks a token, or copies the input.
     simplified = rule_based_simplify(text)
 
     unchanged = (
