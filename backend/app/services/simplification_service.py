@@ -1,4 +1,3 @@
-
 import re
 import torch
 from difflib import SequenceMatcher
@@ -24,7 +23,6 @@ def rule_based_simplify(text: str) -> str:
 
     replacements = [
         # Longer phrases first to avoid partial replacements.
-                # Simplify the phrases in your current test sentence.
         (
             r"\bthe implementation of innovative methodologies\b",
             "new methods",
@@ -54,24 +52,32 @@ def rule_based_simplify(text: str) -> str:
             "complexity of tasks",
         ),
         (r"\bthe implementation of\b", "using"),
-        (r"\bsophisticated computational methodologies\b",
-         "advanced computer methods"),
+        (
+            r"\bsophisticated computational methodologies\b",
+            "advanced computer methods",
+        ),
         (r"\bcomputational methodologies\b", "computer methods"),
         (r"\bcomputational methodology\b", "computer method"),
         (r"\bnecessitates the integration of\b", "requires"),
-        (r"\bmultifaceted analytical frameworks\b",
-         "several analysis tools"),
+        (
+            r"\bmultifaceted analytical frameworks\b",
+            "several analysis tools",
+        ),
         (r"\banalytical frameworks\b", "analysis tools"),
         (r"\bto facilitate the optimization of\b", "to improve"),
         (r"\boperational efficiency\b", "efficiency"),
         (r"\bthe utilization of\b", "using"),
         (r"\bconventional approaches\b", "traditional methods"),
         (r"\bfrequently introduces\b", "often causes"),
-        (r"\bsubstantial computational overhead\b",
-         "high computing costs"),
+        (
+            r"\bsubstantial computational overhead\b",
+            "high computing costs",
+        ),
         (r"\bthereby compromising\b", "which can reduce"),
-        (r"\bthe scalability and reliability of the resulting systems\b",
-         "how well the systems can grow and work reliably"),
+        (
+            r"\bthe scalability and reliability of the resulting systems\b",
+            "how well the systems can grow and work reliably",
+        ),
         (r"\bscalability\b", "ability to handle more work"),
         (r"\breliability\b", "dependability"),
         (r"\bconsequently\b", "so"),
@@ -81,10 +87,14 @@ def rule_based_simplify(text: str) -> str:
         (r"\bmethodologies\b", "methods"),
         (r"\bmethodology\b", "method"),
         (r"\benhance performance\b", "improve results"),
-        (r"\bwhile minimizing resource consumption\b",
-         "while using fewer resources"),
-        (r"\bmaintaining computational accuracy\b",
-         "keeping results accurate"),
+        (
+            r"\bwhile minimizing resource consumption\b",
+            "while using fewer resources",
+        ),
+        (
+            r"\bmaintaining computational accuracy\b",
+            "keeping results accurate",
+        ),
         (r"\bcomputational accuracy\b", "accuracy"),
         (r"\bcomputational resources\b", "computing resources"),
         (r"\bcomputational\b", "computing"),
@@ -110,6 +120,13 @@ def rule_based_simplify(text: str) -> str:
         (r"\bcommence\b", "start"),
         (r"\bterminate\b", "end"),
         (r"\bsubsequently\b", "later"),
+        (r"\bnotwithstanding\b", "despite"),
+        (r"\bubiquity\b", "widespread use"),
+        (r"\bcontemporary\b", "modern"),
+        (r"\bindividuals\b", "people"),
+        (r"\bencounter\b", "face"),
+        (r"\binsurmountable\b", "unsolvable"),
+        (r"\bconvoluted\b", "confusing"),
     ]
 
     result = text.strip()
@@ -149,12 +166,9 @@ def simplify_text(text: str) -> dict:
     if MODEL_LOADED:
         try:
             prompt = (
-                "Rewrite the text in plain, easy English for a general reader. "
-                "Replace difficult words with common words. Break long "
-                "sentences into shorter sentences. Preserve the original "
-                "meaning and important facts. Do not merely copy the input. "
-                "Return only the rewritten text.\n\n"
-                f"Text: {text}\nSimplified text:"
+                "Simplify this text into clear, easy-to-understand English "
+                "using simple words and shorter sentences:\n\n"
+                f"{text}"
             )
 
             inputs = tokenizer(
@@ -169,8 +183,9 @@ def simplify_text(text: str) -> dict:
                     **inputs,
                     max_new_tokens=256,
                     num_beams=4,
-                    do_sample=False,
-                    repetition_penalty=1.2,
+                    no_repeat_ngram_size=3,
+                    repetition_penalty=1.3,
+                    early_stopping=True,
                 )
 
             generated = tokenizer.decode(
@@ -185,14 +200,15 @@ def simplify_text(text: str) -> dict:
                 flags=re.IGNORECASE,
             ).strip().strip('"')
 
-            # Reject outputs that are effectively copies of the input.
-            similarity = SequenceMatcher(
-                None,
-                text.lower(),
-                generated.lower(),
-            ).ratio() if generated else 1.0
+            # Reject outputs that are near-exact copies of the input.
+            similarity = (
+                SequenceMatcher(None, text.lower(), generated.lower()).ratio()
+                if generated
+                else 1.0
+            )
+            print(f"FLAN-T5 output (similarity={similarity:.2f}): {generated}")
 
-            if generated and similarity < 0.50:
+            if generated and similarity < 0.88:
                 return {
                     "simplified_text": generated,
                     "fallback_used": False,

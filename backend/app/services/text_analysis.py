@@ -166,4 +166,3 @@ def analyze_text(text: str) -> dict:
     """Analyze text using the existing TextAnalyzer class."""
     return text_analyzer.analyze_all(text)
 
-
